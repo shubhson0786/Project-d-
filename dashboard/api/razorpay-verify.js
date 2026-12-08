@@ -1,9 +1,9 @@
-const { requireUser } = require("../lib/auth");
+const { requireActiveUser } = require("../lib/session-guard");
 const { connectDatabase } = require("../lib/database");
 const { PaymentOrder } = require("../lib/funds");
 const { validSignature, gateway, creditPayment } = require("../lib/payments");
 module.exports = async function handler(req, res) {
-  const user = requireUser(req, res);
+  const user = await requireActiveUser(req, res);
   if (!user) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {};

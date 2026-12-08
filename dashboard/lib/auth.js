@@ -22,15 +22,25 @@ function verify(token, purpose) {
 function cookie(token, maxAge = 604800) {
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 }
+function normalizeOrigin(value) {
+  try {
+    const url = new URL(String(value).trim());
+    return url.pathname === "/" && !url.search && !url.hash ? url.origin : null;
+  } catch { return null; }
+}
 function requireUser(req, res) {
   res.setHeader("Cache-Control", "no-store");
   const token = String(req.headers.cookie || "").split(";").map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   const user = verify(token, "session");
   if (!user) { res.status(401).json({ error: "Please log in." }); return null; }
   if (!["GET", "HEAD"].includes(req.method) && req.headers.origin) {
-    const allowed = (process.env.CLIENT_ORIGIN || "").split(",").filter(Boolean);
+    // The React dev-server proxy rewrites Origin to its target URL with a trailing
+    // slash (e.g. "http://127.0.0.1:3002/"), so compare normalized origins.
+    const origin = normalizeOrigin(req.headers.origin);
+    const allowed = (process.env.CLIENT_ORIGIN || "").split(",").map(normalizeOrigin).filter(Boolean);
     const host = req.headers.host;
-    if (!allowed.includes(req.headers.origin) && ![`https://${host}`, `http://${host}`].includes(req.headers.origin)) {
+    const sameHost = [`https://${host}`, `http://${host}`].map(normalizeOrigin);
+    if (!origin || (!allowed.includes(origin) && !sameHost.includes(origin))) {
       res.status(403).json({ error: "Origin not allowed" }); return null;
     }
   }

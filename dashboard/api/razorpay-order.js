@@ -1,11 +1,11 @@
-const { requireUser } = require("../lib/auth");
+const { requireActiveUser } = require("../lib/session-guard");
 const Razorpay = require("razorpay");
 const { connectDatabase } = require("../lib/database");
 const { PaymentOrder } = require("../lib/funds");
 const { paise } = require("../lib/accounts");
 
 module.exports = async function handler(req, res) {
-  const user = requireUser(req, res);
+  const user = await requireActiveUser(req, res);
   if (!user) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   if (process.env.PAYMENT_MODE !== "razorpay_test" || !process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_")) return res.status(503).json({ error: "Razorpay test payments are not enabled. Use paper deposits." });

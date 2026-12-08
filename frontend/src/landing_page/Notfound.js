@@ -1,16 +1,12 @@
 import React from 'react';
-function Notfound() {
-    return ( 
-       <div className='container p-5 mb-5 '>
-        <div className='row text-center'>
-           
-             <h1 className='mt-5'>4O4 Not Found</h1>
-             <p className='text-muted fs-5 mx-auto'>The page you are looking for does not exist.</p>
-             
-       
-        </div>
-       </div>
-     );
+import { Link } from 'react-router-dom';
+export default function Notfound() {
+  return <main className="home-page">
+    <section className="page-intro site-width">
+      <p className="section-label"><span /> 404</p>
+      <h1>Page not found.</h1>
+      <p className="page-lede">The page you are looking for does not exist or has moved.</p>
+      <Link className="primary-link" to="/">Back to home <span aria-hidden="true">↗</span></Link>
+    </section>
+  </main>;
 }
-
-export default Notfound;

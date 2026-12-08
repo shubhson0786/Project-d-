@@ -41,7 +41,7 @@ function Signup() {
 
   const requestReset = async (event) => {
     event.preventDefault(); setError("");
-    try { setIsSubmitting(true); const data = await postAuth({ action: "REQUEST_RESET", email: formData.email }); setDemoCode(data.resetCode || ""); setRecoveryStage("confirm"); }
+    try { setIsSubmitting(true); const data = await postAuth({ action: "REQUEST_RESET", email: formData.email }); if (data.delivery === "none") return setError(data.message); setDemoCode(data.resetCode || ""); setRecoveryStage("confirm"); }
     catch (requestError) { setError(requestError.message); } finally { setIsSubmitting(false); }
   };
 
@@ -52,13 +52,13 @@ function Signup() {
     try {
       setIsSubmitting(true); await postAuth({ action: "RESET_PASSWORD", email: formData.email, resetCode, newPassword });
       setRecoveryStage(""); setResetCode(""); setDemoCode(""); setNewPassword(""); setConfirmNewPassword(""); setFormData((current) => ({ ...current, password: "" }));
-      window.alert("Password updated. You can now log in.");
+      window.alert("Password updated. You have been signed out on all devices; log in with your new password.");
     } catch (requestError) { setError(requestError.message); } finally { setIsSubmitting(false); }
   };
 
   const recoveryForm = <form onSubmit={recoveryStage === "confirm" ? resetPassword : requestReset} noValidate>
     <label htmlFor="recovery-email">Registered email</label><input id="recovery-email" type="email" name="email" value={formData.email} onChange={handleChange} required disabled={recoveryStage === "confirm"} />
-    {recoveryStage === "confirm" && <><p className="reset-demo-code" role="status">Demo code: <strong>{demoCode}</strong><small>Expires in 10 minutes</small></p><label htmlFor="reset-code">6-digit reset code</label><input id="reset-code" inputMode="numeric" maxLength="6" value={resetCode} onChange={(event) => setResetCode(event.target.value.replace(/\D/g, ""))} placeholder="000000" required /><div className="signup-password-row"><div><label htmlFor="new-password">New password</label><input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength="8" required /></div><div><label htmlFor="confirm-new-password">Confirm password</label><input id="confirm-new-password" type="password" value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} required /></div></div></>}
+    {recoveryStage === "confirm" && <><p className="reset-demo-code" role="status">{demoCode ? <>Development code: <strong>{demoCode}</strong></> : "If an account exists for this email, a 6-digit code has been issued."}<small>Expires in 10 minutes</small></p><label htmlFor="reset-code">6-digit reset code</label><input id="reset-code" inputMode="numeric" maxLength="6" value={resetCode} onChange={(event) => setResetCode(event.target.value.replace(/\D/g, ""))} placeholder="000000" required /><div className="signup-password-row"><div><label htmlFor="new-password">New password</label><input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength="8" required /></div><div><label htmlFor="confirm-new-password">Confirm password</label><input id="confirm-new-password" type="password" value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} required /></div></div></>}
     {error && <p className="signup-error" role="alert">{error}</p>}<button className="signup-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Please wait…" : recoveryStage === "confirm" ? "Update password" : "Send reset code"}</button><p className="signup-signin"><button type="button" onClick={() => { setRecoveryStage(""); setError(""); }}>← Back to login</button></p>
   </form>;
 

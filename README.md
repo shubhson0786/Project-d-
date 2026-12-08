@@ -14,6 +14,8 @@ Use Node.js 22 or 24 and a MongoDB replica set (Atlas also works). Payments use 
 
 The frontend login endpoint issues a signed 60-second handoff in the redirect URL fragment. The dashboard removes it from the URL, validates it server-side, and establishes an HttpOnly session cookie. Portfolio and financial APIs derive ownership from that session, never from a client-supplied account ID. Logout expires the cookie.
 
+Password reset codes are never returned to the browser in production, and no email delivery is wired up yet, so production reset reports that it is unavailable. For local testing only, set `SHOW_DEMO_RESET_CODE=true` in `backend/.env` to show the code on screen (ignored when `NODE_ENV=production`). A code allows five attempts. A successful reset increments the user's `sessionVersion`, which signs out every existing session.
+
 ## Deploy
 
 Deploy `frontend` and `dashboard` as separate Vercel projects with their own root directories. Serverless handlers live inside each project's `api` directory. Alternatively deploy the Express adapter with the complete repository and install all application dependencies.

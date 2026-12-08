@@ -1,9 +1,9 @@
-const { requireUser } = require("../lib/auth");
+const { requireActiveUser } = require("../lib/session-guard");
 const { quotes } = require("../lib/market");
 const { connectDatabase } = require("../lib/database");
 const { orderBook } = require("../lib/trading");
 module.exports = async (req, res) => {
-  const user = requireUser(req, res); if (!user) return;
+  const user = await requireActiveUser(req, res); if (!user) return;
   if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
   try {
     await connectDatabase();

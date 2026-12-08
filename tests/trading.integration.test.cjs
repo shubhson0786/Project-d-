@@ -23,6 +23,9 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
   const { FundAccount, PaymentOrder } = require('../dashboard/lib/funds');
   await Promise.all([Holding.init(), Order.init(), Transfer.init(), Trade.init(), FundAccount.init(), PaymentOrder.init()]);
   const maker = '3123456789abcdef01234567';
+  // Sessions are checked against a stored user, so every ID the tests sign in as needs a user record.
+  await mongoose.connection.collection('users').insertMany(['2123456789abcdef01234567', '3123456789abcdef01234567', '4123456789abcdef01234567', '5123456789abcdef01234567', '6123456789abcdef01234567', '7123456789abcdef01234567']
+    .map((id, index) => ({ _id: new mongoose.Types.ObjectId(id), name: `Fixture ${index}`, email: `fixture${index}@example.com`, passwordHash: 'unused', createdAt: new Date() })));
   await FundAccount.create({ accountKey: maker, balance: 1000000000, balancePaise: 100000000000 });
   for (const name of ['INFY', 'WIPRO']) await Holding.create({ userId: maker, name, qty: 100000, costBasisPaise: 1000000 });
   const { app } = require('../backend/index');
@@ -102,6 +105,45 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
     const exchanged = await fetch(base + '/api/session', { method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({handoff:again.handoff}) });
     const againCookie = exchanged.headers.get('set-cookie').split(';')[0];
     const persisted = await fetch(base + '/api/profile',{headers:{cookie:againCookie}});assert.equal((await persisted.json()).city,'Delhi');
+  });
+  await t.test('password reset never leaks the code, limits guesses and ends old sessions', async () => {
+    const post = body => fetch(base + '/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, data: await r.json() }));
+    const login = async password => {
+      const auth = await post({ action: 'LOGIN', email: 'diana@example.com', password });
+      if (auth.status !== 200) return { status: auth.status };
+      const session = await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handoff: auth.data.handoff }) });
+      return { status: session.status, cookie: session.headers.get('set-cookie').split(';')[0] };
+    };
+    const oldSession = await login('integration-password-123'); assert.equal(oldSession.status, 200);
+    const staleHandoff = (await post({ action: 'LOGIN', email: 'diana@example.com', password: 'integration-password-123' })).data.handoff;
+    const previous = process.env.SHOW_DEMO_RESET_CODE;
+    try {
+      // Without the development flag, nothing about the code reaches the browser, and
+      // registered and unknown emails get the same answer.
+      delete process.env.SHOW_DEMO_RESET_CODE;
+      const known = await post({ action: 'REQUEST_RESET', email: 'diana@example.com' });
+      const unknown = await post({ action: 'REQUEST_RESET', email: 'nobody@example.com' });
+      assert.equal(known.status, 200); assert.equal(known.data.resetCode, undefined); assert.deepEqual(known, unknown);
+      process.env.SHOW_DEMO_RESET_CODE = 'true';
+      assert.equal((await post({ action: 'REQUEST_RESET', email: 'nobody@example.com' })).data.resetCode, undefined);
+      // Five wrong guesses void the code, so even the right code then fails.
+      let code = (await post({ action: 'REQUEST_RESET', email: 'diana@example.com' })).data.resetCode;
+      assert.match(code, /^\d{6}$/);
+      const wrong = code === '000000' ? '111111' : '000000';
+      const guesses = await Promise.all(Array.from({ length: 8 }, () => post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: wrong, newPassword: 'attacker-password-1' })));
+      assert.ok(guesses.every(guess => guess.status === 400));
+      assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'attacker-password-1' })).status, 400);
+      // A fresh code works once and signs out every earlier session and handoff.
+      code = (await post({ action: 'REQUEST_RESET', email: 'diana@example.com' })).data.resetCode;
+      assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'new-integration-password' })).status, 200);
+      assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'another-password-1' })).status, 400);
+    } finally { if (previous === undefined) delete process.env.SHOW_DEMO_RESET_CODE; else process.env.SHOW_DEMO_RESET_CODE = previous; }
+    const revoked = await fetch(base + '/api/summary', { headers: { cookie: oldSession.cookie } });
+    assert.equal(revoked.status, 401); assert.match(revoked.headers.get('set-cookie'), /Max-Age=0/);
+    assert.equal((await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handoff: staleHandoff }) })).status, 401);
+    assert.equal((await login('integration-password-123')).status, 401);
+    const fresh = await login('new-integration-password'); assert.equal(fresh.status, 200);
+    assert.equal((await fetch(base + '/api/summary', { headers: { cookie: fresh.cookie } })).status, 200);
   });
   await t.test('new users have independent empty accounts', async () => {
     assert.equal((await api('funds')).data.balance,0);

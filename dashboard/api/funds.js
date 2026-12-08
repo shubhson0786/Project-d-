@@ -1,12 +1,12 @@
 const mongoose = require("mongoose");
-const { requireUser } = require("../lib/auth");
+const { requireActiveUser } = require("../lib/session-guard");
 const { connectDatabase } = require("../lib/database");
 const { FundAccount, responseAccount } = require("../lib/funds");
 const { Transfer, Order } = require("../lib/trading-models");
 const { ensureAccount, fail, paise, requestId } = require("../lib/accounts");
 const { settleDueOrders } = require("../lib/trading");
 module.exports = async (req, res) => {
-  const user = requireUser(req, res); if (!user) return;
+  const user = await requireActiveUser(req, res); if (!user) return;
   if (!["GET", "POST"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
   let session;
   try {

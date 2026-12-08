@@ -1,61 +1,25 @@
 import React from 'react';
-import Hero from './Hero';  
-import Leftsection from './Leftsection';
-import Rightsection from './Rightsection';
-import Universe from './Universe';
-function ProductPage() {
-    return (
-        <>
-        <Hero/>
-        <Leftsection 
-        imageURL="/Media/stashflow-products.png"
-        productName="Flow Trade"
-        productDescription="Our ultra-fast flagship trading platform, with a sleek and intuitive interface. Available on web, mobile and desktop."
-        tryDemo="https://example.com/try-demo"
-        learnMore="https://example.com/learn-more"
-        googlePlay="https://example.com/google-play"
-        appStore="https://example.com/app-store"
-        />
-        <Rightsection 
-        imageURL="/Media/stashflow-ecosystem.png"
-        productName="Flow Insights"
-        productDescription="Our web-based platform for tracking and analyzing your investments, with powerful tools to help you make informed decisions."
-        tryDemo="https://example.com/try-demo"
-        learnMore="https://example.com/learn-more"
-        googlePlay="https://example.com/google-play"
-        appStore="https://example.com/app-store"
-        />
-       
-        <Leftsection 
-        imageURL="/Media/stashflow-products.png"
-        productName="Flow Funds"
-        productDescription="Buy direct mutual funds online,commission free. Coin is a mutual fund investment platform that allows you to invest in direct mutual funds online."
-        tryDemo="https://example.com/try-demo"
-        learnMore="https://example.com/learn-more"
-        googlePlay="https://example.com/google-play"
-        appStore="https://example.com/app-store"
-        />
-          <Rightsection 
-        imageURL="/Media/stashflow-ecosystem.png"
-        productName="Stashflow APIs"
-        productDescription="Our set of REST-like APIs and WebSocket feed to build your own trading platforms and tools. Powering 100+ third party platforms and apps."
-        tryDemo="https://example.com/try-demo"
-        learnMore="https://example.com/learn-more"
-        googlePlay="https://example.com/google-play"
-        appStore="https://example.com/app-store"
-        />
-        <Leftsection 
-        imageURL="/Media/stashflow-learning.png"
-        productName="Flow School"
-        productDescription="An easy to grasp,collection of modules that cover everything from the basics of stock market to advanced trading strategies."
-        tryDemo="https://example.com/try-demo"
-        learnMore="https://example.com/learn-more"
-        googlePlay="https://example.com/google-play"
-        appStore="https://example.com/app-store"
-        />
-        <Universe/>
-        </>
-     );
-}
+import { Link } from 'react-router-dom';
+import Openaccount from '../OpenAccount';
 
-export default ProductPage;
+const features = [
+  ['/Media/stashflow-products.png', 'Watchlist and order ticket', 'Follow a list of stocks with simulated prices and see other users’ open listings. Buy or sell whole shares from the watchlist or straight from your holdings.'],
+  ['/Media/stashflow-ecosystem.png', 'Holdings and profit or loss', 'See every position with its average cost, current value and gain or loss. The summary adds up your cash, invested amount and realised profit, and refreshes as you trade.'],
+  ['/Media/stashflow-learning.png', 'Orders and virtual funds', 'Review open, filled and cancelled orders, and cancel the ones still waiting. Add or withdraw virtual cash whenever you want to reset your practice budget.'],
+];
+
+export default function ProductPage() {
+  return <main className="home-page">
+    <section className="page-intro site-width">
+      <p className="section-label"><span /> THE PLATFORM</p>
+      <h1>One workspace for<br />every practice trade.</h1>
+      <p className="page-lede">The Stashflow dashboard brings your watchlist, orders, holdings and funds together, so you can follow each idea from the first order to the final result.</p>
+    </section>
+    {features.map(([image, title, description], index) => <section className={`feature-row site-width${index % 2 ? ' is-reversed' : ''}`} key={title}>
+      <img src={image} alt="" className="section-art" />
+      <div><p className="section-label">{String(index + 1).padStart(2, '0')}</p><h2>{title}</h2><p>{description}</p></div>
+    </section>)}
+    <section className="practice-note site-width"><span className="note-symbol" aria-hidden="true">↗</span><div><p className="section-label">SIMULATED BY DESIGN</p><h2>Real decisions. Virtual money.</h2><p>Prices are sample data and orders never reach an exchange. Use Stashflow to learn the process, not to predict real-world returns.</p></div><Link className="text-link" to="/pricing">What is simulated ↗</Link></section>
+    <Openaccount />
+  </main>;
+}

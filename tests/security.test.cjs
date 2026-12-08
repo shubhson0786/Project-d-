@@ -20,6 +20,19 @@ test('reject missing, tampered, expired and wrong-purpose credentials', () => {
 test('reject cross-origin cookie mutations', () => {
   const req=request('POST'); req.headers.origin='https://attacker.example';
   const res=response(); assert.equal(requireUser(req,res),null); assert.equal(res.code,403);
+  for (const origin of ['null','not a url','http://localhost:3001/evil','https://attacker.example/']) {
+    const bad=request('POST'); bad.headers.origin=origin;
+    const badRes=response(); assert.equal(requireUser(bad,badRes),null,origin); assert.equal(badRes.code,403);
+  }
+});
+test('accept same-host origins rewritten by the dev-server proxy', () => {
+  // react-scripts rewrites Origin to the proxy target, with a trailing slash.
+  const req=request('POST'); req.headers.host='127.0.0.1:3002'; req.headers.origin='http://127.0.0.1:3002/';
+  assert.equal(requireUser(req,response()).sub,owner);
+  const configured=request('POST'); configured.headers.origin='http://localhost:3000/';
+  const previous=process.env.CLIENT_ORIGIN; process.env.CLIENT_ORIGIN='http://localhost:3000';
+  try { assert.equal(requireUser(configured,response()).sub,owner); }
+  finally { if (previous===undefined) delete process.env.CLIENT_ORIGIN; else process.env.CLIENT_ORIGIN=previous; }
 });
 test('handoff creates an HttpOnly session; logout expires it', async () => {
   const session=require('../dashboard/api/session');
@@ -31,6 +44,9 @@ test('handoff creates an HttpOnly session; logout expires it', async () => {
 });
 const db=require('../dashboard/lib/database'); db.connectDatabase=async()=>{};
 const mongoose=require('../dashboard/node_modules/mongoose');
+// Session revocation reads the user's sessionVersion; unit tests have no database, so serve version 0.
+const realCollection=mongoose.connection.collection.bind(mongoose.connection);
+mongoose.connection.collection=name=>name==='users'?{findOne:async()=>({sessionVersion:0})}:realCollection(name);
 const {FundAccount,PaymentOrder}=require('../dashboard/lib/funds');
 const {validSignature,creditPayment}=require('../dashboard/lib/payments');
 test('payment signatures reject malformed Unicode and changed raw bytes', () => {

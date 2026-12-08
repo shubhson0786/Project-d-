@@ -15,6 +15,9 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   resetCodeHash: { type: String, default: null },
   resetCodeExpires: { type: Date, default: null },
+  resetAttempts: { type: Number, default: 0 },
+  // Bumped on password reset so every earlier session token stops working.
+  sessionVersion: { type: Number, default: 0 },
 }, { timestamps: true });
 
 const User = mongoose.models.User || mongoose.model("User", userSchema);
@@ -22,11 +25,20 @@ const User = mongoose.models.User || mongoose.model("User", userSchema);
 const { sign } = require("../lib/auth");
 const sendAuthenticated = (res, status, user) => {
   res.setHeader("Cache-Control", "no-store");
-  const profile = { sub: String(user._id), name: user.name, email: user.email };
+  const profile = { sub: String(user._id), name: user.name, email: user.email, sv: user.sessionVersion || 0 };
   return res.status(status).json({ user: { name: user.name, email: user.email }, handoff: sign(profile, "handoff", 60000) });
 };
 
 const hashResetCode = (email, code) => crypto.createHmac("sha256", process.env.SESSION_SECRET).update(`${email}:${code}`).digest("hex");
+const sameHash = (a, b) => typeof a === "string" && typeof b === "string" && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const MAX_RESET_ATTEMPTS = 5;
+const RESET_UNAVAILABLE = "Password reset by email is not available on this site yet. Please contact support to recover your account.";
+const RESET_REQUESTED = "If an account exists for this email, a reset code has been sent. It expires in 10 minutes.";
+// Compared against when no user matches, so a missing account takes as long as a wrong password.
+const DUMMY_HASH = bcrypt.hashSync("stashflow-timing-equaliser", 12);
+// The code is never returned in production. With no email delivery configured, local
+// development can opt in to seeing it on screen by setting SHOW_DEMO_RESET_CODE=true.
+const showDemoResetCode = () => process.env.SHOW_DEMO_RESET_CODE === "true" && process.env.NODE_ENV !== "production";
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -45,28 +57,31 @@ module.exports = async function handler(req, res) {
   try {
     await connectDatabase();
     if (action === "REQUEST_RESET") {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter your registered email address." });
-      const user = await User.findOne({ email });
-      if (!user) return res.status(404).json({ error: "No account was found with this email." });
       const resetCode = crypto.randomInt(100000, 1000000).toString();
-      user.resetCodeHash = hashResetCode(email, resetCode);
-      user.resetCodeExpires = new Date(Date.now() + 10 * 60 * 1000);
-      await user.save();
-      return res.json({ message: "Reset code created. It expires in 10 minutes.", resetCode });
+      // Same response whether or not the account exists, so emails cannot be enumerated.
+      const user = await User.findOneAndUpdate({ email }, { resetCodeHash: hashResetCode(email, resetCode), resetCodeExpires: new Date(Date.now() + 10 * 60 * 1000), resetAttempts: 0 });
+      // No email provider is wired up yet. Report that as a site-wide fact (it does not depend on
+      // the account) so the page can say so instead of claiming a code was sent.
+      if (!showDemoResetCode()) return res.json({ message: RESET_UNAVAILABLE, delivery: "none" });
+      return res.json({ message: RESET_REQUESTED, delivery: "screen", ...(user ? { resetCode } : {}) });
     }
 
     if (action === "RESET_PASSWORD") {
       const resetCode = String(req.body?.resetCode || "").trim();
       const newPassword = String(req.body?.newPassword || "");
-      if (!/^\d{6}$/.test(resetCode) || newPassword.length < 8) return res.status(400).json({ error: "Enter the 6-digit code and a password of at least 8 characters." });
-      const user = await User.findOne({ email });
-      const validCode = user && user.resetCodeExpires > new Date() && user.resetCodeHash === hashResetCode(email, resetCode);
-      if (!validCode) return res.status(400).json({ error: "This reset code is incorrect or has expired." });
-      user.passwordHash = await bcrypt.hash(newPassword, 12);
-      user.resetCodeHash = null;
-      user.resetCodeExpires = null;
-      await user.save();
-      return res.json({ message: "Password updated. You can now log in." });
+      if (!/^\d{6}$/.test(resetCode) || newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) return res.status(400).json({ error: "Enter the 6-digit code and a password of 8 to 72 characters." });
+      // Count the attempt atomically before checking, so parallel guesses cannot exceed the limit.
+      const user = await User.findOneAndUpdate(
+        { email, resetCodeHash: { $ne: null }, resetCodeExpires: { $gt: new Date() }, resetAttempts: { $lt: MAX_RESET_ATTEMPTS } },
+        { $inc: { resetAttempts: 1 } },
+        { new: true },
+      );
+      if (!user || !sameHash(user.resetCodeHash, hashResetCode(email, resetCode))) {
+        if (user && user.resetAttempts >= MAX_RESET_ATTEMPTS) await User.updateOne({ _id: user._id }, { resetCodeHash: null, resetCodeExpires: null });
+        return res.status(400).json({ error: "This reset code is incorrect or has expired. After 5 wrong attempts, request a new code." });
+      }
+      await User.updateOne({ _id: user._id }, { passwordHash: await bcrypt.hash(newPassword, 12), resetCodeHash: null, resetCodeExpires: null, resetAttempts: 0, $inc: { sessionVersion: 1 } });
+      return res.json({ message: "Password updated. You have been signed out everywhere; log in with your new password." });
     }
 
     if (action === "REGISTER") {
@@ -79,7 +94,8 @@ module.exports = async function handler(req, res) {
 
     if (action === "LOGIN") {
       const user = await User.findOne({ email });
-      if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+      const matches = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
+      if (!user || !matches) {
         return res.status(401).json({ error: "Incorrect email or password." });
       }
       return sendAuthenticated(res, 200, user);

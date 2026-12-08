@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { requireUser } = require("../lib/auth");
+const { requireActiveUser } = require("../lib/session-guard");
 const { connectDatabase } = require("../lib/database");
 // Use the same user records as registration, with an explicit safe projection.
 const schema = new mongoose.Schema({
@@ -13,7 +13,7 @@ function present(user) {
   return { id: String(user._id), name: user.name, email: user.email, phone: user.phone || "", city: user.city || "", occupation: user.occupation || "", bio: user.bio || "", createdAt: user.createdAt };
 }
 module.exports = async (req, res) => {
-  const session = requireUser(req, res); if (!session) return;
+  const session = await requireActiveUser(req, res); if (!session) return;
   if (!["GET", "PATCH"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
   try {
     let update;

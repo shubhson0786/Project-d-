@@ -49,3 +49,39 @@
 .practice-note > a { margin-left: auto; white-space: nowrap; }
 @media(max-width: 900px) { .home-hero { gap: 35px; }.hero-links { gap: 16px; }.workflow-section { gap: 40px; }.practice-note { flex-wrap: wrap; }.practice-note > a { margin-left: 0; } }
 @media(max-width: 650px) { .home-hero { grid-template-columns: 1fr; padding-top: 45px; padding-bottom: 45px; gap: 40px; }.hero-copy h1 { font-size: 46px; }.portfolio-preview { margin-right: 10px; }.home-caption { align-items: flex-start; flex-direction: column; gap: 10px; }.caption-number { display: none; }.workflow-section { grid-template-columns: 1fr; padding-top: 55px; padding-bottom: 55px; }.practice-note { padding: 25px; }.note-symbol { display: none; } }
+
+/* Inner pages (About, Pricing, Platform, Support, 404) share the home page's type and spacing. */
+.page-intro { padding-top: 80px; padding-bottom: 60px; border-bottom: 1px solid #dce1d7; }
+.page-intro h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(36px, 4vw, 54px); letter-spacing: -.04em; line-height: 1.12; margin: 0 0 22px; }
+.page-lede { max-width: 620px; font-size: 16px; line-height: 1.8; color: #6b746e; margin-bottom: 28px; }
+.founder-section { display: grid; grid-template-columns: minmax(0, 380px) 1fr; gap: 70px; align-items: center; padding-top: 70px; padding-bottom: 70px; border-top: 1px solid #dce1d7; }
+.founder-section h2 { font-family: Georgia, serif; font-weight: 400; font-size: 34px; margin-bottom: 4px; }
+.founder-role { color: #768172; font-size: 13px; margin-bottom: 22px; }
+.founder-section p:not(.section-label):not(.founder-role) { color: #6b746e; font-size: 14px; line-height: 1.8; }
+.price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding-top: 60px; padding-bottom: 60px; }
+.price-grid article { border: 1px solid #dce1d7; background: white; padding: 30px; }
+.price-figure { font-family: Georgia, serif; font-size: 44px; color: #2d503b; margin-bottom: 10px; }
+.price-grid h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+.price-grid p { font-size: 13px; line-height: 1.8; color: #778075; margin: 0; }
+.scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; padding: 38px; background: #eaf0e6; }
+.scope-grid ul { margin: 0; padding-left: 18px; }
+.scope-grid li { font-size: 14px; line-height: 1.8; color: #4f5f52; }
+.feature-row { display: grid; grid-template-columns: 1fr 1fr; gap: 70px; align-items: center; padding-top: 60px; padding-bottom: 60px; border-bottom: 1px solid #dce1d7; }
+.feature-row.is-reversed > img { order: 2; }
+.feature-row h2 { font-family: Georgia, serif; font-weight: 400; font-size: 32px; margin-bottom: 16px; }
+.feature-row p:not(.section-label) { font-size: 14px; line-height: 1.8; color: #6b746e; margin: 0; }
+.feature-row + .practice-note { margin-top: 70px; }
+.faq-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 50px 70px; padding-top: 60px; padding-bottom: 90px; }
+.faq-groups h2 { font-family: Georgia, serif; font-weight: 400; font-size: 26px; margin-bottom: 14px; }
+.faq-groups details { border-bottom: 1px solid #dce1d7; padding: 16px 0; }
+.faq-groups summary { font-size: 15px; font-weight: 500; cursor: pointer; }
+.faq-groups details p { font-size: 14px; line-height: 1.8; color: #6b746e; margin: 12px 0 0; }
+.faq-groups a, .founder-section a { color: #2d503b; }
+@media(max-width: 900px) { .founder-section, .feature-row { gap: 40px; } .faq-groups { gap: 40px; } }
+@media(max-width: 650px) {
+  .page-intro { padding-top: 45px; padding-bottom: 40px; }
+  .page-intro h1 br { display: none; }
+  .founder-section, .feature-row, .scope-grid, .faq-groups, .price-grid { grid-template-columns: 1fr; }
+  .feature-row.is-reversed > img { order: 0; }
+  .scope-grid { padding: 25px; gap: 25px; }
+}
