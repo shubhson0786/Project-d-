@@ -13,7 +13,8 @@ const alice = '0123456789abcdef01234567';
 const bob = '1123456789abcdef01234567';
 const { sign, cookie } = require('../dashboard/lib/auth');
 test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, async t => {
-  const binaryPath = join(__dirname, '..', '.cache', 'mongodb', 'mongod.exe');
+  // scripts/fetch_test_mongo.py writes mongod.exe; mongodb-memory-server's own download keeps the versioned name.
+  const binaryPath = ['mongod.exe', 'mongod-x64-win32-7.0.24.exe'].map(name => join(__dirname, '..', '.cache', 'mongodb', name)).find(path => existsSync(path)) || '';
   const repl = await MongoMemoryReplSet.create({ binary: { version: '7.0.24', ...(existsSync(binaryPath) ? { systemBinary: binaryPath } : {}) }, replSet: { count: 1, storageEngine: 'wiredTiger' } });
   t.after(async () => { await mongoose.disconnect(); await require('../frontend/node_modules/mongoose').disconnect(); await repl.stop(); });
   process.env.MONGO_URL = repl.getUri('trading');

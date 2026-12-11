@@ -1,7 +1,9 @@
 $ErrorActionPreference = "Stop"
-$docxPath = "C:\Users\shubham sonkar\Desktop\project d\Stashflow_AKTU_Project_Report_Completed.docx"
-$renderInput = "C:\Users\shubham sonkar\Desktop\project d\report_render\report_qa_input.docx"
-$pdfPath = "C:\Users\shubham sonkar\Desktop\project d\report_render\Stashflow_AKTU_Project_Report_Completed.pdf"
+# Report files live in docs/report; generated renders go to the ignored report_render folder at the project root.
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$docxPath = "$PSScriptRoot\Stashflow_AKTU_Project_Report_Completed.docx"
+$renderInput = "$projectRoot\report_render\report_qa_input.docx"
+$pdfPath = "$projectRoot\report_render\Stashflow_AKTU_Project_Report_Completed.pdf"
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $pdfPath) | Out-Null
 Copy-Item -LiteralPath $docxPath -Destination $renderInput -Force
 $word = New-Object -ComObject Word.Application

@@ -9,7 +9,7 @@ from docx.oxml.ns import qn
 from docx.enum.text import WD_BREAK
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\shubham sonkar\Desktop\project d")
+ROOT = Path(__file__).resolve().parent  # docs/report
 OUT = ROOT / "Stashflow_AKTU_Project_Report_Completed.docx"
 COLLEGE_NAME = "DR AMBEDKAR INSTITUTE OF TECHNOLOGY FOR DIVYANGJAN KANPUR"
 GUIDE_NAME = "Sarvesh Sir"

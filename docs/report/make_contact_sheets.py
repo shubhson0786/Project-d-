@@ -1,7 +1,7 @@
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 
-folder = Path(r"C:\Users\shubham sonkar\Desktop\project d\report_render")
+folder = Path(__file__).resolve().parents[2] / "report_render"  # ignored folder at the project root
 files = sorted(folder.glob("completed-*.png"))
 for group_index in range(0, len(files), 6):
     group = files[group_index:group_index + 6]

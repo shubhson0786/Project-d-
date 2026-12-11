@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
-$reportPath = 'C:\Users\shubham sonkar\Desktop\project d\Stashflow_AKTU_Report_Corrected.docx'
-$pdfPath = 'C:\Users\shubham sonkar\Desktop\project d\report_render\corrected.pdf'
+# Report files live in docs/report; generated renders go to the ignored report_render folder at the project root.
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$reportPath = "$PSScriptRoot\Stashflow_AKTU_Report_Corrected.docx"
+$pdfPath = "$projectRoot\report_render\corrected.pdf"
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false
 $word.DisplayAlerts = 0

@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
+# Report files live in docs/report; generated renders go to the ignored report_render folder at the project root.
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $source = 'C:\Users\shubham sonkar\Downloads\Preliminaries Pages.docx'
-$pdf = 'C:\Users\shubham sonkar\Desktop\project d\report_render\preliminaries-reference.pdf'
+$pdf = "$projectRoot\report_render\preliminaries-reference.pdf"
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false
 try {
