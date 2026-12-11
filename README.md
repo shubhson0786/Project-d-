@@ -48,6 +48,7 @@ For actual exchange trading, replace the simulator with an authorised broker ord
 
 - `npm test`: security tests and integration tests against an ephemeral MongoDB replica set. No external database credentials are needed. The first integration run downloads a MongoDB binary unless one is cached.
 - On Windows, `python scripts/fetch_test_mongo.py` fetches only the 7.0.24 executable from the official archive, skipping large debug-symbol files. It writes the ignored `.cache/mongodb/mongod.exe`, which integration tests use automatically. Alternatively set `MONGOMS_SYSTEM_BINARY` to an installed executable.
+- To run the suite against a real replica set such as Atlas, set `TEST_MONGO_URL` to a connection string naming a new, empty database. The suite refuses to run on a database that already has collections, and drops it when finished.
 - `npm run build --prefix frontend`
 - `npm run build --prefix dashboard`
 

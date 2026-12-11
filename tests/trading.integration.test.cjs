@@ -12,12 +12,33 @@ process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret';
 const alice = '0123456789abcdef01234567';
 const bob = '1123456789abcdef01234567';
 const { sign, cookie } = require('../dashboard/lib/auth');
-test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, async t => {
-  // scripts/fetch_test_mongo.py writes mongod.exe; mongodb-memory-server's own download keeps the versioned name.
-  const binaryPath = ['mongod.exe', 'mongod-x64-win32-7.0.24.exe'].map(name => join(__dirname, '..', '.cache', 'mongodb', name)).find(path => existsSync(path)) || '';
-  const repl = await MongoMemoryReplSet.create({ binary: { version: '7.0.24', ...(existsSync(binaryPath) ? { systemBinary: binaryPath } : {}) }, replSet: { count: 1, storageEngine: 'wiredTiger' } });
-  t.after(async () => { await mongoose.disconnect(); await require('../frontend/node_modules/mongoose').disconnect(); await repl.stop(); });
-  process.env.MONGO_URL = repl.getUri('trading');
+// TEST_MONGO_URL runs the suite against an existing replica set (for example an Atlas cluster)
+// instead of an ephemeral local one. Its database must be empty; it is dropped afterwards.
+const externalUrl = process.env.TEST_MONGO_URL;
+test('multi-user trading with a real MongoDB replica set', { timeout: externalUrl ? 900000 : 240000 }, async t => {
+  let repl;
+  if (externalUrl) {
+    process.env.MONGO_URL = externalUrl;
+  } else {
+    // scripts/fetch_test_mongo.py writes mongod.exe; mongodb-memory-server's own download keeps the versioned name.
+    const binaryPath = ['mongod.exe', 'mongod-x64-win32-7.0.24.exe'].map(name => join(__dirname, '..', '.cache', 'mongodb', name)).find(path => existsSync(path)) || '';
+    repl = await MongoMemoryReplSet.create({ binary: { version: '7.0.24', ...(existsSync(binaryPath) ? { systemBinary: binaryPath } : {}) }, replSet: { count: 1, storageEngine: 'wiredTiger' } });
+    process.env.MONGO_URL = repl.getUri('trading');
+  }
+  let dropWhenDone = false;
+  t.after(async () => {
+    if (dropWhenDone) await mongoose.connection.db.dropDatabase();
+    await mongoose.disconnect(); await require('../frontend/node_modules/mongoose').disconnect();
+    if (repl) await repl.stop();
+  });
+  if (externalUrl) {
+    // Never write fixtures into a database that already holds data.
+    await mongoose.connect(externalUrl);
+    const existing = await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray();
+    if (existing.length) throw new Error(`TEST_MONGO_URL database "${mongoose.connection.db.databaseName}" is not empty; use a new, empty database.`);
+    dropWhenDone = true;
+    await mongoose.disconnect();
+  }
   const { connectDatabase } = require('../dashboard/lib/database'); await connectDatabase();
   const { Holding, Order, Transfer, Trade } = require('../dashboard/lib/trading-models');
   const { quote } = require('../dashboard/lib/market');
