@@ -27,7 +27,16 @@ module.exports = async function handler(req, res) {
     const payment = event.payload?.payment?.entity;
     if (!payment?.id || !payment?.order_id) return res.status(400).json({ error: "Incomplete payment" });
     await connectDatabase();
-    await creditPayment(payment);
+    try {
+      await creditPayment(payment);
+    } catch (error) {
+      // A payment for an order this app never created (another app on the same Razorpay
+      // account, or a deleted record) will never succeed. Acknowledge it so Razorpay stops
+      // retrying, and log it for follow-up. Database failures still return 5xx and retry.
+      if (error.status !== 404) throw error;
+      console.warn("Webhook payment for unknown order ignored", { orderId: payment.order_id, paymentId: payment.id });
+      return res.json({ received: true, ignored: "unknown_order" });
+    }
     return res.json({ received: true });
   } catch (error) {
     console.error("Webhook failed", error);

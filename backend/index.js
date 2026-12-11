@@ -4,6 +4,14 @@ require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express = require("express");
 const cors = require("cors");
 const { connectDatabase } = require("../dashboard/lib/database");
+// The login handler lives in frontend/ and would otherwise load frontend/node_modules/mongoose,
+// a second mongoose with its own connection pool. Point that module at the dashboard's copy so
+// the whole Express server shares one connection. (Vercel deploys each app separately.)
+try {
+  const shared = require.cache[require.resolve("../dashboard/node_modules/mongoose")];
+  const frontendMongoose = require.resolve("../frontend/node_modules/mongoose");
+  if (shared && !require.cache[frontendMongoose]) require.cache[frontendMongoose] = shared;
+} catch { /* frontend dependencies not installed: the handler resolves its own copy */ }
 const app = express();
 const origins = (process.env.CLIENT_ORIGIN || "http://localhost:3000,http://localhost:3001").split(",");
 app.use(cors({ origin: origins, credentials: true }));

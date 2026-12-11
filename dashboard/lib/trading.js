@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { FundAccount } = require("./funds");
+const { FundAccount, pushRecent, appendLedger } = require("./funds");
 const { Holding, Order, Trade } = require("./trading-models");
 const { quote } = require("./market");
 const { fail, requestId, ensureAccount } = require("./accounts");
@@ -94,15 +94,19 @@ async function settlePair(buyId, sellId) {
       const oldCost = sellerHolding.costBasisPaise ?? Math.round((sellerHolding.get("avg") || 0) * sellerQty * 100);
       const allocatedCost = Math.round(oldCost * qty / sellerQty);
       const realizedProfitPaise = totalPaise - allocatedCost;
+      const buyEntry = { type: "BUY", amount: totalPaise / 100, method: "TRADE", symbol: buy.name, qty, requestId: buy.requestId };
+      const sellEntry = { type: "SELL", amount: totalPaise / 100, method: "TRADE", symbol: sell.name, qty, requestId: sell.requestId };
       const buyer = await FundAccount.findOneAndUpdate({ accountKey: buy.userId, balancePaise: { $gte: totalPaise } }, {
         $inc: { balancePaise: -totalPaise, balance: -totalPaise / 100 },
-        $push: { transactions: { type: "BUY", amount: totalPaise / 100, method: "TRADE", symbol: buy.name, qty, requestId: buy.requestId } },
+        $push: pushRecent(buyEntry),
       }, { session });
       if (!buyer) throw fail("Buyer balance changed during matching.", 409);
       await FundAccount.updateOne({ accountKey: sell.userId }, {
         $inc: { balancePaise: totalPaise, balance: totalPaise / 100, realizedProfitPaise },
-        $push: { transactions: { type: "SELL", amount: totalPaise / 100, method: "TRADE", symbol: sell.name, qty, requestId: sell.requestId } },
+        $push: pushRecent(sellEntry),
       }, { session });
+      await appendLedger(buy.userId, buyEntry, session);
+      await appendLedger(sell.userId, sellEntry, session);
       if (sellerQty === qty) await Holding.deleteOne({ userId: sell.userId, name: sell.name }, { session });
       else await Holding.updateOne({ userId: sell.userId, name: sell.name }, { $set: { qty: sellerQty - qty, costBasisPaise: oldCost - allocatedCost } }, { session });
       const buyerQty = buyerHolding?.qty || 0;
@@ -140,11 +144,13 @@ async function fillDemoBuy(orderId) {
       }
       const totalPaise = qty * pricePaise;
       if (!Number.isSafeInteger(totalPaise)) throw fail("Trade value is too large.");
+      const entry = { type: "BUY", amount: totalPaise / 100, method: "TRADE", symbol: buy.name, qty, requestId: buy.requestId };
       const debited = await FundAccount.findOneAndUpdate({ accountKey: buy.userId, balancePaise: { $gte: totalPaise } }, {
         $inc: { balancePaise: -totalPaise, balance: -totalPaise / 100 },
-        $push: { transactions: { type: "BUY", amount: totalPaise / 100, method: "TRADE", symbol: buy.name, qty, requestId: buy.requestId } },
+        $push: pushRecent(entry),
       }, { session });
       if (!debited) throw fail("Balance changed while buying.", 409);
+      await appendLedger(buy.userId, entry, session);
       const oldQty = holding?.qty || 0;
       const oldCost = holding?.costBasisPaise ?? Math.round((holding?.get("avg") || 0) * oldQty * 100);
       await Holding.updateOne({ userId: buy.userId, name: buy.name }, { $set: { qty: oldQty + qty, costBasisPaise: oldCost + totalPaise } }, { upsert: true, session, runValidators: true });

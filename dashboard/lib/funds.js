@@ -30,7 +30,29 @@ const paymentOrderSchema = new mongoose.Schema({
   paymentId: { type: String, sparse: true, unique: true },
 }, { timestamps: true });
 
+// Full, append-only history. The account document keeps only the most recent entries for
+// display, so it cannot grow toward MongoDB's 16 MB document limit.
+const fundTransactionSchema = new mongoose.Schema({
+  userId: { type: String, required: true },
+  type: { type: String, enum: ["ADD", "WITHDRAW", "BUY", "SELL"], required: true },
+  amountPaise: { type: Number, min: 1, required: true, validate: Number.isSafeInteger },
+  method: { type: String, enum: ["RAZORPAY", "BANK", "PAPER", "DEMO_QR", "TRADE"] },
+  symbol: String,
+  qty: Number,
+  requestId: String,
+  paymentId: String,
+  orderId: String,
+}, { timestamps: true, collection: "fund_transactions" });
+fundTransactionSchema.index({ userId: 1, createdAt: -1 });
+const RECENT_TRANSACTIONS = 100;
+
 const FundAccount = mongoose.models.FundAccount || mongoose.model("FundAccount", fundAccountSchema);
+const FundTransaction = mongoose.models.FundTransaction || mongoose.model("FundTransaction", fundTransactionSchema);
+
+// $push spec that adds an entry to the account's recent list and trims it.
+const pushRecent = entry => ({ transactions: { $each: [{ ...entry, createdAt: entry.createdAt || new Date() }], $slice: -RECENT_TRANSACTIONS } });
+// Records the entry in the full history; pass the same session as the balance update.
+const appendLedger = (userId, entry, session) => FundTransaction.create([{ userId, ...entry, amountPaise: Math.round(entry.amount * 100) }], { session });
 const PaymentOrder = mongoose.models.PaymentOrder || mongoose.model("PaymentOrder", paymentOrderSchema);
 
 // Demo QR adds virtual funds with no payment. Only offered in razorpay_test mode when explicitly enabled.
@@ -45,4 +67,4 @@ const responseAccount = (account) => ({
   transactions: account.transactions.slice(-20).reverse(),
 });
 
-module.exports = { FundAccount, PaymentOrder, responseAccount, demoQrEnabled };
+module.exports = { FundAccount, FundTransaction, PaymentOrder, responseAccount, demoQrEnabled, pushRecent, appendLedger };

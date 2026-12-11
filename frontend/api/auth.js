@@ -5,6 +5,8 @@ const mongoose = require("mongoose");
 let connectionPromise;
 const connectDatabase = () => {
   if (!process.env.MONGO_URL) throw new Error("MONGO_URL is not configured");
+  // Already connected, e.g. by the dashboard APIs when both share one mongoose in Express.
+  if (mongoose.connection.readyState === 1) return Promise.resolve(mongoose);
   if (!connectionPromise) connectionPromise = mongoose.connect(process.env.MONGO_URL).catch(error => { connectionPromise = undefined; throw error; });
   return connectionPromise;
 };

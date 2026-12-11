@@ -28,10 +28,14 @@ function normalizeOrigin(value) {
     return url.pathname === "/" && !url.search && !url.hash ? url.origin : null;
   } catch { return null; }
 }
+// Claims of a valid session cookie, or null. Does not check revocation or Origin.
+function readSession(req) {
+  const token = String(req.headers.cookie || "").split(";").map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  return verify(token, "session");
+}
 function requireUser(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  const token = String(req.headers.cookie || "").split(";").map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  const user = verify(token, "session");
+  const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Please log in." }); return null; }
   if (!["GET", "HEAD"].includes(req.method) && req.headers.origin) {
     // The React dev-server proxy rewrites Origin to its target URL with a trailing
@@ -46,4 +50,4 @@ function requireUser(req, res) {
   }
   return user;
 }
-module.exports = { sign, verify, cookie, requireUser };
+module.exports = { sign, verify, cookie, readSession, requireUser };

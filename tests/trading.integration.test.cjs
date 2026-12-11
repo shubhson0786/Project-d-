@@ -184,11 +184,14 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
     await transfer(buyer, 'ADD', 500);
     const offered = await placeTrade(seller, 'ONGC', 2, 'SELL');
     assert.equal(offered.data.status, 'OPEN');
+    const listedHolding=(await api('holdings',seller)).data[0];
+    assert.equal(listedHolding.listedQty,2); assert.equal(listedHolding.availableQty,0);
     assert.equal((await api('quotes',buyer)).data.quotes.find(item=>item.name==='ONGC').availableToBuy,2);
     const purchase = await placeTrade(buyer, 'ONGC', 1, 'BUY');
     assert.equal(purchase.status,201);
     assert.equal(purchase.data.fillSource,'USER');
-    assert.equal((await api('holdings',seller)).data[0].qty,1);
+    const remainingHolding=(await api('holdings',seller)).data[0];
+    assert.equal(remainingHolding.qty,1); assert.equal(remainingHolding.listedQty,1); assert.equal(remainingHolding.availableQty,0);
     assert.equal((await api('holdings',buyer)).data[0].qty,1);
     const saleOrder=(await api('orders',seller)).data.find(item=>item._id===offered.data._id);
     assert.equal(saleOrder.status,'PARTIALLY_FILLED');
@@ -198,6 +201,10 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
     assert.equal(trade.qty,1);
     assert.equal(Math.round((await api('funds',seller)).data.balance*100),trade.pricePaise);
     assert.equal(Math.round((await api('funds',buyer)).data.balance*100),50000-trade.pricePaise);
+    // Every money movement is also in the append-only ledger.
+    const { FundTransaction } = require('../dashboard/lib/funds');
+    assert.deepEqual((await FundTransaction.find({userId:buyer}).sort({createdAt:1}).lean()).map(entry=>[entry.type,entry.amountPaise]),[['ADD',50000],['BUY',trade.pricePaise]]);
+    assert.deepEqual((await FundTransaction.find({userId:seller}).lean()).map(entry=>[entry.type,entry.amountPaise]),[['SELL',trade.pricePaise]]);
   });
   await t.test('buy fills listed shares first and remaining shares from demo inventory', async () => {
     const buyer = '7123456789abcdef01234567';
@@ -294,6 +301,32 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
     await Promise.all([creditPayment(payment,alice),creditPayment(payment),creditPayment(payment,alice)]);
     assert.equal(Math.round((await api('funds')).data.balance*100),Math.round(before*100)+10000);
     assert.equal(await PaymentOrder.countDocuments({status:'PAID'}),1);
+  });
+  await t.test('logout ends only that session and profile names refresh without a new login', async () => {
+    const auth = await (await fetch(base + '/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'REGISTER', name: 'Fiona', email: 'fiona@example.com', password: 'integration-password-123' }) })).json();
+    const device = async () => {
+      const login = await (await fetch(base + '/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', email: 'fiona@example.com', password: 'integration-password-123' }) })).json();
+      const session = await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handoff: login.handoff }) });
+      assert.equal(session.status, 200); return session.headers.get('set-cookie').split(';')[0];
+    };
+    assert.ok(auth.handoff);
+    const laptop = await device(); const phone = await device();
+    const renamed = await fetch(base + '/api/profile', { method: 'PATCH', headers: { cookie: laptop, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Fiona Renamed' }) });
+    assert.equal(renamed.status, 200);
+    assert.equal((await (await fetch(base + '/api/session', { headers: { cookie: phone } })).json()).user.name, 'Fiona Renamed');
+    const out = await fetch(base + '/api/session', { method: 'DELETE', headers: { cookie: laptop } });
+    assert.equal(out.status, 200); assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+    assert.equal((await fetch(base + '/api/summary', { headers: { cookie: laptop } })).status, 401);
+    assert.equal((await fetch(base + '/api/summary', { headers: { cookie: phone } })).status, 200);
+    // Logging out again (or with an expired cookie) still succeeds and clears the cookie.
+    const again = await fetch(base + '/api/session', { method: 'DELETE', headers: { cookie: laptop } });
+    assert.equal(again.status, 200); assert.match(again.headers.get('set-cookie'), /Max-Age=0/);
+  });
+  await t.test('webhooks for orders this app never created are acknowledged, not retried', async () => {
+    const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_unknown', order_id: 'order_unknown', amount: 100, currency: 'INR', status: 'captured' } } } });
+    const signature = require('node:crypto').createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(body).digest('hex');
+    const hook = await fetch(base + '/api/razorpay-webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-razorpay-signature': signature }, body });
+    assert.equal(hook.status, 200); assert.equal((await hook.json()).ignored, 'unknown_order');
   });
   await t.test('Razorpay test mode rejects unauthenticated paper credit', async () => {
     process.env.PAYMENT_MODE='razorpay_test';

@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Razorpay = require("razorpay");
 const { ensureAccount } = require("./accounts");
-const { FundAccount, PaymentOrder, responseAccount } = require("./funds");
+const { FundAccount, PaymentOrder, responseAccount, pushRecent, appendLedger } = require("./funds");
 function validSignature(body, signature, secret) {
   if (!secret || typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = crypto.createHmac("sha256", secret).update(body).digest("hex");
@@ -41,10 +41,12 @@ async function creditPayment(payment, userId) {
       order.status = "PAID";
       order.paymentId = payment.id;
       await order.save({ session });
+      const entry = { type: "ADD", amount: order.amount, method: "RAZORPAY", paymentId: payment.id, orderId: payment.order_id };
       const account = await FundAccount.findOneAndUpdate(
         { accountKey: order.userId },
-        { $inc: { balance: order.amount, balancePaise: Math.round(order.amount * 100) }, $push: { transactions: { type: "ADD", amount: order.amount, method: "RAZORPAY", paymentId: payment.id, orderId: payment.order_id, createdAt: new Date() } } },
+        { $inc: { balance: order.amount, balancePaise: Math.round(order.amount * 100) }, $push: pushRecent(entry) },
         { new: true, session });
+      await appendLedger(order.userId, entry, session);
       result = responseAccount(account);
     });
     return result;

@@ -44,6 +44,12 @@ test('buy remains blocked without funds', async () => {
 });
 test('sell remains blocked without owned shares', async () => {
   const { dialog, button } = await open('Sell');
-  await within(dialog).findByText('You cannot sell more shares than you own.');
+  await within(dialog).findByText('You cannot sell more shares than you own and have not already listed.');
+  expect(button.disabled).toBe(true);
+});
+test('sell is blocked when every owned share is already listed', async () => {
+  holdings = [{ name: 'WIPRO', qty: 2, listedQty: 2, availableQty: 0 }];
+  const { dialog, button } = await open('Sell');
+  await within(dialog).findByText(/2 already listed, 0 available to sell/);
   expect(button.disabled).toBe(true);
 });
