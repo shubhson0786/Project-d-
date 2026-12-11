@@ -3,7 +3,7 @@ import api from "../api";
 import useAccountData, { accountChanged, money } from "../useAccountData";
 
 const Orders = () => {
-  const { data: orders, error, loading, refresh } = useAccountData("/api/orders", [], 3000);
+  const { data: orders, error, loading, refresh } = useAccountData("/api/orders", [], 15000);
   const [actionError, setActionError] = useState("");
   const [cancelling, setCancelling] = useState("");
   const cancel = async orderId => {

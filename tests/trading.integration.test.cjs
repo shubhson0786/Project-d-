@@ -124,6 +124,10 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
       const known = await post({ action: 'REQUEST_RESET', email: 'diana@example.com' });
       const unknown = await post({ action: 'REQUEST_RESET', email: 'nobody@example.com' });
       assert.equal(known.status, 200); assert.equal(known.data.resetCode, undefined); assert.deepEqual(known, unknown);
+      // With no delivery, no code is stored and no code is accepted, so there is nothing to guess.
+      const users = mongoose.connection.collection('users');
+      assert.equal((await users.findOne({ email: 'diana@example.com' })).resetCodeHash ?? null, null);
+      assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: '123456', newPassword: 'attacker-password-1' })).status, 503);
       process.env.SHOW_DEMO_RESET_CODE = 'true';
       assert.equal((await post({ action: 'REQUEST_RESET', email: 'nobody@example.com' })).data.resetCode, undefined);
       // Five wrong guesses void the code, so even the right code then fails.
@@ -133,7 +137,11 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
       const guesses = await Promise.all(Array.from({ length: 8 }, () => post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: wrong, newPassword: 'attacker-password-1' })));
       assert.ok(guesses.every(guess => guess.status === 400));
       assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'attacker-password-1' })).status, 400);
-      // A fresh code works once and signs out every earlier session and handoff.
+      // Requesting new codes inside the same window does not reset the attempt limit.
+      code = (await post({ action: 'REQUEST_RESET', email: 'diana@example.com' })).data.resetCode;
+      assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'attacker-password-1' })).status, 400);
+      // Once the window ends, a fresh code works once and signs out every earlier session and handoff.
+      await users.updateOne({ email: 'diana@example.com' }, { $set: { resetCodeExpires: new Date(Date.now() - 1000) } });
       code = (await post({ action: 'REQUEST_RESET', email: 'diana@example.com' })).data.resetCode;
       assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'new-integration-password' })).status, 200);
       assert.equal((await post({ action: 'RESET_PASSWORD', email: 'diana@example.com', resetCode: code, newPassword: 'another-password-1' })).status, 400);
@@ -289,7 +297,14 @@ test('multi-user trading with a real MongoDB replica set', { timeout: 240000 }, 
   });
   await t.test('Razorpay test mode rejects unauthenticated paper credit', async () => {
     process.env.PAYMENT_MODE='razorpay_test';
-    try { assert.equal((await transfer(alice,'ADD',100)).status,400); }
-    finally {process.env.PAYMENT_MODE='paper';}
+    try {
+      assert.equal((await transfer(alice,'ADD',100)).status,400);
+      // Demo QR credits without payment, so it is refused unless explicitly enabled.
+      const demoQr = () => api('funds',alice,{type:'ADD',amount:100,method:'DEMO_QR',requestId:randomUUID()});
+      const off = await demoQr(); assert.equal(off.status,400); assert.match(off.data.error,/turned off/);
+      process.env.ALLOW_DEMO_QR_DEPOSITS='true';
+      const on = await demoQr(); assert.equal(on.status,200); assert.equal(on.data.demoQrEnabled,true);
+    }
+    finally {process.env.PAYMENT_MODE='paper'; delete process.env.ALLOW_DEMO_QR_DEPOSITS;}
   });
 });

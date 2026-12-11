@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const { requireActiveUser } = require("../lib/session-guard");
 const { connectDatabase } = require("../lib/database");
-const { FundAccount, responseAccount } = require("../lib/funds");
+const { FundAccount, responseAccount, demoQrEnabled } = require("../lib/funds");
 const { Transfer, Order } = require("../lib/trading-models");
 const { ensureAccount, fail, paise, requestId } = require("../lib/accounts");
 const { settleDueOrders } = require("../lib/trading");
@@ -23,6 +23,8 @@ module.exports = async (req, res) => {
     const paper = process.env.PAYMENT_MODE !== "razorpay_test";
     const method = type === "ADD" && !paper ? req.body?.method : "PAPER";
     if (type === "ADD" && !paper && method !== "DEMO_QR") throw fail("Choose Demo QR or complete Razorpay Test Checkout.");
+    // In Razorpay test mode, Demo QR credits funds without any payment, so it is off unless explicitly enabled.
+    if (type === "ADD" && !paper && !demoQrEnabled()) throw fail("Demo QR deposits are turned off. Use Razorpay Test Checkout.");
     session = await mongoose.startSession();
     let result;
     await session.withTransaction(async () => {

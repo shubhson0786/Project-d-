@@ -1,7 +1,6 @@
-require("dotenv").config();
-// The dashboard's local API credentials live in its own ignored .env file.
-// Load missing values for the standalone backend without overriding backend/.env.
-require("dotenv").config({ path: require("path").join(__dirname, "..", "dashboard", ".env") });
+// Only backend/.env configures the backend. Payment mode and Razorpay keys belong there
+// (see backend/.env.example), so what runs locally matches what the file says.
+require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express = require("express");
 const cors = require("cors");
 const { connectDatabase } = require("../dashboard/lib/database");
@@ -28,7 +27,8 @@ app.use((error, req, res, next) => {
 });
 async function startServer() {
   await connectDatabase();
-  return app.listen(Number(process.env.PORT) || 3002, () => console.log("Backend ready"));
+  const paymentMode = process.env.PAYMENT_MODE === "razorpay_test" ? "razorpay_test" : "paper";
+  return app.listen(Number(process.env.PORT) || 3002, () => console.log(`Backend ready (payment mode: ${paymentMode})`));
 }
 if (require.main === module) startServer().catch(error => { console.error(error.message); process.exitCode = 1; });
 module.exports = { app, startServer };

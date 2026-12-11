@@ -173,11 +173,19 @@ async function matchOpenOrders(name) {
   }
 }
 
+// Best-effort catch-up used by read endpoints. A matching failure (for example a balance
+// that changed mid-transaction) is logged and retried on a later read; it must never
+// stop the user's page from loading. One failing stock does not block the others.
 async function settleDueOrders(userId) {
-  const names = await Order.distinct("name", { userId, status: { $in: active } });
-  for (const name of names) await matchOpenOrders(name);
-  const pendingBuys = await Order.find({ userId, mode: "BUY", status: { $in: active } }).lean();
-  for (const buy of pendingBuys) await fillDemoBuy(buy._id);
+  const attempt = async (label, step) => {
+    try { await step(); } catch (error) { console.error(`Paper order settlement deferred (${label})`, error.message); }
+  };
+  let names = [];
+  await attempt("lookup", async () => { names = await Order.distinct("name", { userId, status: { $in: active } }); });
+  for (const name of names) await attempt(name, () => matchOpenOrders(name));
+  let pendingBuys = [];
+  await attempt("pending buys", async () => { pendingBuys = await Order.find({ userId, mode: "BUY", status: { $in: active } }).lean(); });
+  for (const buy of pendingBuys) await attempt(String(buy._id), () => fillDemoBuy(buy._id));
 }
 
 async function cancelOrder(userId, orderId) {

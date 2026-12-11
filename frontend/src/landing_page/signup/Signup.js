@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-const DASHBOARD_URL = process.env.REACT_APP_DASHBOARD_URL || "https://dashboard-eight-gamma-41.vercel.app";
+// Login handoff tokens are sent here, so never fall back to a hardcoded remote host.
+// Local development defaults to the dashboard dev server; other builds must set it.
+const DASHBOARD_URL = process.env.REACT_APP_DASHBOARD_URL || (process.env.NODE_ENV === "development" ? "http://localhost:3001" : "");
 
 function Signup() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,6 +32,7 @@ function Signup() {
     if (formData.password.length < 8) return setError("Use at least 8 characters for your password.");
     if (mode === "signup" && formData.password !== formData.confirmPassword) return setError("The passwords do not match.");
     if (mode === "signup" && !agreed) return setError("Please accept the terms to continue.");
+    if (!DASHBOARD_URL) return setError("Login is not configured on this site yet. Please try again later.");
     try {
       setIsSubmitting(true);
       const data = await postAuth({ action: mode === "signup" ? "REGISTER" : "LOGIN", name: formData.name, email: formData.email, password: formData.password });

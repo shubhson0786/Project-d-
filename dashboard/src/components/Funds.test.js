@@ -7,14 +7,16 @@ import api from '../api';
 jest.mock('../api', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 
 let balance;
+let demoQrEnabled;
 beforeEach(() => {
   balance = 0;
+  demoQrEnabled = true;
   Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID: () => 'test-request-12345' } });
-  api.get.mockImplementation(() => Promise.resolve({ data: { balance, realizedProfit: 0, paymentMode: 'razorpay_test', transactions: [] } }));
+  api.get.mockImplementation(() => Promise.resolve({ data: { balance, realizedProfit: 0, paymentMode: 'razorpay_test', demoQrEnabled, transactions: [] } }));
   api.post.mockImplementation((path, body) => {
     if (path === '/api/funds') {
       balance += body.amount;
-      return Promise.resolve({ data: { balance, realizedProfit: 0, paymentMode: 'razorpay_test', transactions: [] } });
+      return Promise.resolve({ data: { balance, realizedProfit: 0, paymentMode: 'razorpay_test', demoQrEnabled, transactions: [] } });
     }
     return Promise.resolve({ data: { reconciled: 0 } });
   });
@@ -49,4 +51,15 @@ test('confirming the demo QR adds virtual funds without a Razorpay order', async
   }));
   await waitFor(() => expect(screen.getByText('Demo deposit of ₹250.00 completed.')).toBeInTheDocument());
   expect(api.post).not.toHaveBeenCalledWith('/api/razorpay-order', expect.anything());
+});
+
+test('Demo QR is not offered when the server has it turned off', async () => {
+  demoQrEnabled = false;
+  await act(async () => { render(<Funds />); });
+  fireEvent.click(await screen.findByRole('button', { name: /add funds/i }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByRole('spinbutton'), { target: { value: '250' } });
+  expect(within(dialog).queryByText('Demo QR')).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole('button', { name: 'Show demo QR' })).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('radio', { checked: true }).closest('label')).toHaveTextContent('Razorpay Test Checkout');
 });

@@ -33,12 +33,16 @@ const paymentOrderSchema = new mongoose.Schema({
 const FundAccount = mongoose.models.FundAccount || mongoose.model("FundAccount", fundAccountSchema);
 const PaymentOrder = mongoose.models.PaymentOrder || mongoose.model("PaymentOrder", paymentOrderSchema);
 
+// Demo QR adds virtual funds with no payment. Only offered in razorpay_test mode when explicitly enabled.
+const demoQrEnabled = () => process.env.ALLOW_DEMO_QR_DEPOSITS === "true";
+
 const responseAccount = (account) => ({
   balance: (account.balancePaise == null ? Math.round(account.balance * 100) : account.balancePaise) / 100,
   realizedProfit: (account.realizedProfitPaise || 0) / 100,
   paymentMode: process.env.PAYMENT_MODE === "razorpay_test" ? "razorpay_test" : "paper",
+  demoQrEnabled: demoQrEnabled(),
   usedMargin: account.usedMargin,
   transactions: account.transactions.slice(-20).reverse(),
 });
 
-module.exports = { FundAccount, PaymentOrder, responseAccount };
+module.exports = { FundAccount, PaymentOrder, responseAccount, demoQrEnabled };

@@ -32,6 +32,7 @@ const sendAuthenticated = (res, status, user) => {
 const hashResetCode = (email, code) => crypto.createHmac("sha256", process.env.SESSION_SECRET).update(`${email}:${code}`).digest("hex");
 const sameHash = (a, b) => typeof a === "string" && typeof b === "string" && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const MAX_RESET_ATTEMPTS = 5;
+const RESET_WINDOW_MS = 10 * 60 * 1000;
 const RESET_UNAVAILABLE = "Password reset by email is not available on this site yet. Please contact support to recover your account.";
 const RESET_REQUESTED = "If an account exists for this email, a reset code has been sent. It expires in 10 minutes.";
 // Compared against when no user matches, so a missing account takes as long as a wrong password.
@@ -56,14 +57,26 @@ module.exports = async function handler(req, res) {
 
   try {
     await connectDatabase();
+    // No email provider is wired up yet. Without a way to deliver codes, never store one and
+    // never accept one: a stored but undelivered code could only be guessed by an attacker.
+    // This is a site-wide fact (it does not depend on the account), so emails cannot be enumerated.
+    if (action === "REQUEST_RESET" && !showDemoResetCode()) return res.json({ message: RESET_UNAVAILABLE, delivery: "none" });
+    if (action === "RESET_PASSWORD" && !showDemoResetCode()) return res.status(503).json({ error: RESET_UNAVAILABLE });
+
     if (action === "REQUEST_RESET") {
       const resetCode = crypto.randomInt(100000, 1000000).toString();
-      // Same response whether or not the account exists, so emails cannot be enumerated.
-      const user = await User.findOneAndUpdate({ email }, { resetCodeHash: hashResetCode(email, resetCode), resetCodeExpires: new Date(Date.now() + 10 * 60 * 1000), resetAttempts: 0 });
-      // No email provider is wired up yet. Report that as a site-wide fact (it does not depend on
-      // the account) so the page can say so instead of claiming a code was sent.
-      if (!showDemoResetCode()) return res.json({ message: RESET_UNAVAILABLE, delivery: "none" });
-      return res.json({ message: RESET_REQUESTED, delivery: "screen", ...(user ? { resetCode } : {}) });
+      const now = new Date();
+      // Attempts are counted per 10-minute window, not per code: requesting a new code
+      // inside an active window keeps the attempt count and expiry, so repeated requests
+      // cannot reset the 5-guess limit.
+      const windowActive = { $gt: ["$resetCodeExpires", now] };
+      const result = await User.collection.updateOne({ email }, [{ $set: {
+        resetCodeHash: hashResetCode(email, resetCode),
+        resetAttempts: { $cond: [windowActive, "$resetAttempts", 0] },
+        resetCodeExpires: { $cond: [windowActive, "$resetCodeExpires", new Date(now.getTime() + RESET_WINDOW_MS)] },
+      } }]);
+      // Same response whether or not the account exists.
+      return res.json({ message: RESET_REQUESTED, delivery: "screen", ...(result.matchedCount ? { resetCode } : {}) });
     }
 
     if (action === "RESET_PASSWORD") {
@@ -77,8 +90,9 @@ module.exports = async function handler(req, res) {
         { new: true },
       );
       if (!user || !sameHash(user.resetCodeHash, hashResetCode(email, resetCode))) {
-        if (user && user.resetAttempts >= MAX_RESET_ATTEMPTS) await User.updateOne({ _id: user._id }, { resetCodeHash: null, resetCodeExpires: null });
-        return res.status(400).json({ error: "This reset code is incorrect or has expired. After 5 wrong attempts, request a new code." });
+        // Keep the expiry so the window (and its attempt count) stays locked until it ends.
+        if (user && user.resetAttempts >= MAX_RESET_ATTEMPTS) await User.updateOne({ _id: user._id }, { resetCodeHash: null });
+        return res.status(400).json({ error: "This reset code is incorrect or has expired. After 5 wrong attempts, wait 10 minutes and request a new code." });
       }
       await User.updateOne({ _id: user._id }, { passwordHash: await bcrypt.hash(newPassword, 12), resetCodeHash: null, resetCodeExpires: null, resetAttempts: 0, $inc: { sessionVersion: 1 } });
       return res.json({ message: "Password updated. You have been signed out everywhere; log in with your new password." });

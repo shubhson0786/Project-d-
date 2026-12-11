@@ -57,7 +57,7 @@ const Funds = () => {
     setAction(nextAction);
     setAmount("");
     setShowDemoQr(false);
-    setFundingMethod("DEMO_QR");
+    setFundingMethod(account?.demoQrEnabled ? "DEMO_QR" : "RAZORPAY");
     setError("");
     setNotice("");
   };
@@ -178,10 +178,10 @@ const Funds = () => {
                 <legend>Payment method</legend>
                 {action === "ADD" && account.paymentMode === "razorpay_test" ? (
                   <>
-                    <label className={fundingMethod === "DEMO_QR" ? "selected" : ""}>
+                    {account.demoQrEnabled && <label className={fundingMethod === "DEMO_QR" ? "selected" : ""}>
                       <input type="radio" name="paymentMethod" checked={fundingMethod === "DEMO_QR"} onChange={() => { setFundingMethod("DEMO_QR"); setShowDemoQr(false); }} />
                       <span className="method-icon upi">QR</span><span><strong>Demo QR</strong><small>Instant virtual funds after confirmation; no payment</small></span><b>›</b>
-                    </label>
+                    </label>}
                     <label className={fundingMethod === "RAZORPAY" ? "selected" : ""}>
                       <input type="radio" name="paymentMethod" checked={fundingMethod === "RAZORPAY"} onChange={() => { setFundingMethod("RAZORPAY"); setShowDemoQr(false); }} />
                       <span className="method-icon bank">R</span><span><strong>Razorpay Test Checkout</strong><small>Simulated gateway payment</small></span><b>›</b>
